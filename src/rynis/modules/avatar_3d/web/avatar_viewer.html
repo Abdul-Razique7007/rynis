@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RYNIS 3D Human Avatar</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #050914;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: absolute; left: 16px; bottom: 14px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none;
+  }
+  .pill {
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(8, 15, 32, 0.72);
+    border: 1px solid rgba(34, 230, 245, 0.35);
+    color: #E2E8F0; font-size: 11px; letter-spacing: 0.9px;
+    backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="hud">
+  <span class="pill" id="nameBadge">AANYA • FEMALE AI</span>
+  <span class="pill" id="stateBadge">NEUTRAL • SILENT</span>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("stage");
+  const ctx = canvas.getContext("2d");
+  const nameBadge = document.getElementById("nameBadge");
+  const stateBadge = document.getElementById("stateBadge");
+
+  const config = {
+    gender: "female",
+    name: "Aanya",
+    outfit: "executive",
+    background: "studio_dark",
+    quality: "hd",
+    animationIntensity: 1.0,
+    eyeContact: true,
+    autoBlink: true,
+  };
+
+  const target = {
+    jawOpen: 0.0,
+    lipWidth: 0.0,
+    viseme: "sil",
+    expression: "neutral",
+    smile: 0.14,
+    browUp: 0.05,
+    browFurrow: 0.0,
+    headTilt: 0.0,
+    speaking: false,
+    listening: false,
+    thinking: false,
+    pointerX: 0.0,
+    pointerY: 0.0,
+  };
+
+  const cur = {
+    jawOpen: 0.0, lipWidth: 0.0, smile: 0.14, browUp: 0.05, browFurrow: 0.0,
+    headYaw: 0.0, headPitch: 0.0, headTilt: 0.0,
+    gazeX: 0.0, gazeY: 0.0, blink: 0.0,
+  };
+
+  let nextBlinkAt = performance.now() + 2600;
+  let blinkStart = -1;
+  let lastFrame = 0;
+
+  const QUALITY_FPS = { low: 20, medium: 30, hd: 45, ultra: 60 };
+  const QUALITY_DPR = { low: 0.75, medium: 1.0, hd: 1.25, ultra: 1.5 };
+
+  const OUTFITS = {
+    executive:  { jacket: "#1E293B", trim: "#38BDF8", inner: "#E2E8F0" },
+    futuristic: { jacket: "#0F172A", trim: "#22E6F5", inner: "#A78BFA" },
+    casual:     { jacket: "#334155", trim: "#94A3B8", inner: "#CBD5E1" },
+    midnight:   { jacket: "#0B1120", trim: "#818CF8", inner: "#94A3B8" },
+  };
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[config.quality] || 1.25);
+    canvas.width = Math.max(2, Math.floor(window.innerWidth * dpr));
+    canvas.height = Math.max(2, Math.floor(window.innerHeight * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  window.addEventListener("mousemove", (e) => {
+    target.pointerX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    target.pointerY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+  });
+  resize();
+
+  function drawBackground(w, h, t) {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.34, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    if (config.background === "cyber_lab") {
+      grad.addColorStop(0, "#10284A");
+      grad.addColorStop(0.55, "#071124");
+      grad.addColorStop(1, "#03060E");
+    } else if (config.background === "warm_office") {
+      grad.addColorStop(0, "#2A2538");
+      grad.addColorStop(0.6, "#14111D");
+      grad.addColorStop(1, "#08070D");
+    } else if (config.background === "minimal_void") {
+      grad.addColorStop(0, "#0E1420");
+      grad.addColorStop(1, "#04060A");
+    } else {
+      grad.addColorStop(0, "#162642");
+      grad.addColorStop(0.55, "#0A1224");
+      grad.addColorStop(1, "#04070F");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft studio rim halo
+    const rim = ctx.createRadialGradient(w * 0.5, h * 0.38, 10, w * 0.5, h * 0.38, Math.min(w, h) * 0.44);
+    const glowCol = target.speaking ? "rgba(34,230,245,0.20)" : target.thinking ? "rgba(167,139,250,0.20)" : "rgba(56,189,248,0.12)";
+    rim.addColorStop(0, glowCol);
+    rim.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle cyber grid for cyber_lab
+    if (config.background === "cyber_lab") {
+      ctx.strokeStyle = "rgba(34,230,245,0.06)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    }
+  }
+
+  function lerp(a, b, f) { return a + (b - a) * f; }
+
+  function updateRig(now, dt) {
+    const k = Math.min(1, dt * 11.0);
+    const intensity = config.animationIntensity;
+    const t = now * 0.001;
+
+    // Natural layered breathing & head drift
+    const driftYaw = (Math.sin(t * 0.47) * 0.08 + Math.cos(t * 0.23) * 0.05) * intensity;
+    const driftPitch = (Math.sin(t * 0.61) * 0.04 + (target.thinking ? -0.07 : 0)) * intensity;
+    const listenNod = target.listening ? Math.sin(t * 2.1) * 0.045 * intensity : 0;
+    const speakCadence = target.speaking ? Math.sin(t * 4.3) * 0.025 * intensity : 0;
+
+    const wantYaw = config.eyeContact ? (target.pointerX * 0.16 + driftYaw) : driftYaw;
+    const wantPitch = config.eyeContact ? (target.pointerY * 0.10 + driftPitch + listenNod + speakCadence) : (driftPitch + listenNod);
+    const wantGazeX = config.eyeContact ? target.pointerX * 0.9 : (target.thinking ? -0.45 : 0);
+    const wantGazeY = config.eyeContact ? target.pointerY * 0.65 : (target.thinking ? -0.55 : 0);
+
+    cur.headYaw = lerp(cur.headYaw, wantYaw, dt * 4.5);
+    cur.headPitch = lerp(cur.headPitch, wantPitch, dt * 4.5);
+    cur.headTilt = lerp(cur.headTilt, target.headTilt * intensity, dt * 4.0);
+    cur.gazeX = lerp(cur.gazeX, wantGazeX, dt * 8.0);
+    cur.gazeY = lerp(cur.gazeY, wantGazeY, dt * 8.0);
+
+    // Lip-sync strictly closed when silent
+    const wantJaw = target.speaking ? target.jawOpen : 0.0;
+    const wantWidth = target.speaking ? target.lipWidth : 0.0;
+    cur.jawOpen = lerp(cur.jawOpen, wantJaw, k * 1.4);
+    cur.lipWidth = lerp(cur.lipWidth, wantWidth, k * 1.2);
+
+    cur.smile = lerp(cur.smile, target.smile, dt * 5.0);
+    cur.browUp = lerp(cur.browUp, target.browUp, dt * 5.0);
+    cur.browFurrow = lerp(cur.browFurrow, target.browFurrow, dt * 5.0);
+
+    // Natural variable blinking
+    if (config.autoBlink) {
+      if (blinkStart < 0 && now >= nextBlinkAt) {
+        blinkStart = now;
+      }
+      if (blinkStart >= 0) {
+        const bp = (now - blinkStart) / 170.0;
+        if (bp >= 1.0) {
+          blinkStart = -1;
+          cur.blink = 0.0;
+          nextBlinkAt = now + 2400 + Math.random() * 3800;
+        } else {
+          cur.blink = Math.sin(bp * Math.PI);
+        }
+      }
+    } else {
+      cur.blink = 0.0;
+    }
+  }
+
+  function renderAvatar(now) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const t = now * 0.001;
+    drawBackground(w, h, t);
+
+    const isFemale = config.gender === "female";
+    const scale = Math.min(w, h) * 0.00205;
+    const cx = w * 0.5;
+    const breatheY = Math.sin(t * 1.65) * 3.8 * config.animationIntensity;
+    const cy = h * 0.44 + breatheY;
+    const outfit = OUTFITS[config.outfit] || OUTFITS.executive;
+
+    const skinLight = isFemale ? "#F2C9B0" : "#DDA98A";
+    const skinMid   = isFemale ? "#D9A082" : "#BE8262";
+    const skinDeep  = isFemale ? "#A86C52" : "#895239";
+    const hairMain  = isFemale ? "#2B1E1A" : "#1F1B1A";
+    const hairHi    = isFemale ? "#5C4034" : "#443A36";
+    const irisCol   = isFemale ? "#3B82A6" : "#4B6B5E";
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // 1. Torso / Shoulders (3D shaded)
+    const shY = 175;
+    const shW = isFemale ? 185 : 225;
+    const torsoGrad = ctx.createLinearGradient(-shW, shY - 40, shW, shY + 180);
+    torsoGrad.addColorStop(0, outfit.jacket);
+    torsoGrad.addColorStop(0.55, "#1E293B");
+    torsoGrad.addColorStop(1, "#0B1120");
+    ctx.fillStyle = torsoGrad;
+    ctx.beginPath();
+    ctx.moveTo(-shW, shY + 210);
+    ctx.quadraticCurveTo(-shW + 10, shY + 12, -56, shY - 12);
+    ctx.lineTo(56, shY - 12);
+    ctx.quadraticCurveTo(shW - 10, shY + 12, shW, shY + 210);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner collar shirt + glowing futuristic lapel accents
+    ctx.fillStyle = outfit.inner;
+    ctx.beginPath();
+    ctx.moveTo(-38, shY - 16);
+    ctx.lineTo(0, shY + 95);
+    ctx.lineTo(38, shY - 16);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = outfit.trim;
+    ctx.lineWidth = 3.2;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(-44, shY - 12);
+    ctx.lineTo(-2, shY + 102);
+    ctx.lineTo(44, shY - 12);
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+
+    // 2. Neck (cylindrical 3D shading)
+    const neckW = isFemale ? 40 : 49;
+    const neckGrad = ctx.createLinearGradient(-neckW, 0, neckW, 0);
+    neckGrad.addColorStop(0, skinDeep);
+    neckGrad.addColorStop(0.35, skinMid);
+    neckGrad.addColorStop(0.65, skinLight);
+    neckGrad.addColorStop(1, skinDeep);
+    ctx.fillStyle = neckGrad;
+    ctx.beginPath();
+    ctx.roundRect(-neckW, 68, neckW * 2, 108, 16);
+    ctx.fill();
+
+    // Ambient chin shadow on neck
+    ctx.fillStyle = "rgba(40, 18, 12, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(cur.headYaw * 20, 96, neckW * 0.92, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Head transform (yaw/pitch/tilt parallax)
+    const ox = cur.headYaw * 38;
+    const oy = cur.headPitch * 26;
+    ctx.save();
+    ctx.rotate(cur.headTilt);
+
+    // Back hair volume (Female longer sculpted hair)
+    if (isFemale) {
+      const backHair = ctx.createLinearGradient(0, -140, 0, 210);
+      backHair.addColorStop(0, hairHi);
+      backHair.addColorStop(0.45, hairMain);
+      backHair.addColorStop(1, "#140D0B");
+      ctx.fillStyle = backHair;
+      ctx.beginPath();
+      ctx.moveTo(-116 + ox * 0.3, -20);
+      ctx.bezierCurveTo(-132, 70, -138, 155, -108, 198);
+      ctx.quadraticCurveTo(0, 175, 108, 198);
+      ctx.bezierCurveTo(138, 155, 132, 70, 116 + ox * 0.3, -20);
+      ctx.arc(0, -24, 112, 0, Math.PI, true);
+      ctx.fill();
+    }
+
+    // Ears
+    for (const side of [-1, 1]) {
+      const earX = side * (isFemale ? 90 : 96) + ox * 0.2;
+      ctx.fillStyle = skinDeep;
+      ctx.beginPath();
+      ctx.ellipse(earX, 8 + oy * 0.3, 14, 24, side * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sculpted 3D Head Silhouette
+    const headW = isFemale ? 88 : 95;
+    const headH = isFemale ? 116 : 120;
+    const headGrad = ctx.createRadialGradient(-28 + ox * 0.5, -45 + oy * 0.4, 14, 0, 0, headH * 1.18);
+    headGrad.addColorStop(0, skinLight);
+    headGrad.addColorStop(0.62, skinMid);
+    headGrad.addColorStop(1, skinDeep);
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -headH);
+    ctx.bezierCurveTo(headW * 1.05, -headH, headW * 1.08, -10, headW * 0.84, 48);
+    ctx.bezierCurveTo(headW * 0.58, isFemale ? 104 : 112, headW * 0.24, isFemale ? 118 : 120, 0, isFemale ? 120 : 122);
+    ctx.bezierCurveTo(-headW * 0.24, isFemale ? 118 : 120, -headW * 0.58, isFemale ? 104 : 112, -headW * 0.84, 48);
+    ctx.bezierCurveTo(-headW * 1.08, -10, -headW * 1.05, -headH, 0, -headH);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rim light on cheek edge
+    ctx.strokeStyle = target.speaking ? "rgba(34,230,245,0.42)" : "rgba(226,232,240,0.22)";
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // Parallax Facial Features Container
+    ctx.save();
+    ctx.translate(ox, oy);
+
+    // Subtle cheek blush
+    ctx.fillStyle = isFemale ? "rgba(220, 115, 115, 0.16)" : "rgba(190, 95, 85, 0.08)";
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 44, 24, 22, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Eyes (realistic sclera, iris, pupil, specular catchlight + blinking lids)
+    const eyeY = -12;
+    const eyeSep = isFemale ? 35 : 37;
+    const openH = Math.max(0.06, 1.0 - cur.blink) * (isFemale ? 12.2 : 10.6);
+
+    for (const side of [-1, 1]) {
+      const ex = side * eyeSep;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, isFemale ? 18 : 17, openH, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Sclera
+      ctx.fillStyle = "#F8FAFC";
+      ctx.fillRect(ex - 22, eyeY - 16, 44, 32);
+
+      // Iris tracking cursor
+      const gx = cur.gazeX * 5.2;
+      const gy = cur.gazeY * 3.0;
+      const irisGrad = ctx.createRadialGradient(ex + gx, eyeY + gy, 1.5, ex + gx, eyeY + gy, 9.2);
+      irisGrad.addColorStop(0, "#0F172A");
+      irisGrad.addColorStop(0.45, irisCol);
+      irisGrad.addColorStop(1, "#162032");
+      ctx.fillStyle = irisGrad;
+      ctx.beginPath();
+      ctx.arc(ex + gx, eyeY + gy, 8.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Specular catchlight
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(ex + gx - 2.7, eyeY + gy - 2.7, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Eyelash / Upper lid contour
+      ctx.strokeStyle = isFemale ? "#1E1412" : "#382620";
+      ctx.lineWidth = isFemale ? 3.2 : 2.1;
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, isFemale ? 18.5 : 17.5, openH + 0.5, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+
+      // Articulated Eyebrow
+      const browLift = cur.browUp * 11 - cur.browFurrow * 5;
+      const browAngle = side * (cur.browFurrow * 0.28 - cur.browUp * 0.08);
+      ctx.save();
+      ctx.translate(ex, eyeY - 24 - browLift);
+      ctx.rotate(browAngle);
+      ctx.strokeStyle = hairMain;
+      ctx.lineWidth = isFemale ? 4.4 : 6.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-side * 16, 2);
+      ctx.quadraticCurveTo(0, isFemale ? -5 : -2, side * 19, 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Nose bridge & soft nostril shading
+    ctx.strokeStyle = skinDeep;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.quadraticCurveTo(3, 12, 8, 30);
+    ctx.quadraticCurveTo(0, 35, -8, 30);
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+
+    // Highlight down nose bridge
+    ctx.strokeStyle = "rgba(255, 240, 228, 0.35)";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-2, -16);
+    ctx.lineTo(-1, 24);
+    ctx.stroke();
+
+    // 6. Real-Time Viseme-Driven Mouth & Jaw
+    const mouthY = 64 + cur.jawOpen * 8.0;
+    const baseW = isFemale ? 27 : 31;
+    const mW = baseW * (1.0 + cur.lipWidth * 0.30 + cur.smile * 0.22);
+    const mOpen = cur.jawOpen * 21.0;
+    const cornerY = mouthY - cur.smile * 9.5 + cur.browFurrow * 3.0;
+
+    // Outer lip shape
+    const lipCol = isFemale ? "#B85C60" : "#9E5E54";
+    ctx.fillStyle = lipCol;
+    ctx.beginPath();
+    ctx.moveTo(-mW, cornerY);
+    ctx.quadraticCurveTo(0, mouthY - 8 - mOpen * 0.25, mW, cornerY);
+    ctx.quadraticCurveTo(0, mouthY + 11 + mOpen * 0.95, -mW, cornerY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Oral cavity & teeth only when actually opening mouth
+    if (mOpen > 1.2) {
+      ctx.fillStyle = "#2A1216";
+      ctx.beginPath();
+      ctx.ellipse(0, mouthY + mOpen * 0.28, mW * 0.78, Math.max(1, mOpen * 0.52), 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (mOpen > 4.0) {
+        ctx.fillStyle = "#F1F5F9";
+        ctx.beginPath();
+        ctx.roundRect(-mW * 0.55, mouthY - 1.5, mW * 1.1, Math.min(6.0, mOpen * 0.35), 2);
+        ctx.fill();
+      }
+      // Subtle tongue hint on wide open vowels
+      if (mOpen > 8.5) {
+        ctx.fillStyle = "#C96A70";
+        ctx.beginPath();
+        ctx.ellipse(0, mouthY + mOpen * 0.68, mW * 0.42, mOpen * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = "rgba(65, 22, 24, 0.58)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-mW * 0.9, cornerY);
+      ctx.quadraticCurveTo(0, mouthY + 1.5, mW * 0.9, cornerY);
+      ctx.stroke();
+    }
+
+    ctx.restore(); // end facial parallax
+
+    // 7. Front sculpted hair cap
+    const hairGrad = ctx.createLinearGradient(-90, -140, 90, -30);
+    hairGrad.addColorStop(0, hairHi);
+    hairGrad.addColorStop(0.55, hairMain);
+    hairGrad.addColorStop(1, "#120D0C");
+    ctx.fillStyle = hairGrad;
+    ctx.beginPath();
+    if (isFemale) {
+      ctx.moveTo(-104, -22);
+      ctx.bezierCurveTo(-110, -118, -32, -144, 18, -138);
+      ctx.bezierCurveTo(88, -132, 114, -82, 106, -18);
+      ctx.quadraticCurveTo(68, -78, 12, -78);
+      ctx.quadraticCurveTo(-52, -76, -104, -22);
+    } else {
+      ctx.moveTo(-98, -28);
+      ctx.bezierCurveTo(-104, -124, -40, -146, 12, -140);
+      ctx.bezierCurveTo(78, -136, 104, -88, 98, -28);
+      ctx.quadraticCurveTo(56, -86, 0, -84);
+      ctx.quadraticCurveTo(-60, -84, -98, -28);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore(); // end head rotation
+    ctx.restore(); // end root transform
+
+    nameBadge.textContent = `${config.name.toUpperCase()} • ${config.gender.toUpperCase()} AI`;
+    const spkTag = target.speaking ? `VISEME: ${target.viseme.toUpperCase()}` : (target.listening ? "LISTENING" : (target.thinking ? "THINKING" : "SILENT"));
+    stateBadge.textContent = `${target.expression.toUpperCase()} • ${spkTag}`;
+  }
+
+  function loop(now) {
+    const fps = QUALITY_FPS[config.quality] || 45;
+    const minDelta = 1000 / fps;
+    if (now - lastFrame >= minDelta) {
+      const dt = Math.min(0.08, (now - lastFrame) * 0.001 || 0.016);
+      lastFrame = now;
+      updateRig(now, dt);
+      renderAvatar(now);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Public Python -> Avatar JS Bridge
+  window.rynisAvatar = {
+    setConfig(c) {
+      Object.assign(config, c || {});
+      resize();
+    },
+    setState(s) {
+      Object.assign(target, s || {});
+    },
+    loadModelNotice(glbPath) {
+      // Honest bridge note: custom rigged GLB/VRM playback uses local Three.js GLTFLoader when installed
+      if (glbPath) {
+        stateBadge.textContent = "CUSTOM GLB SELECTED (THREE.JS LOADER REQUIRED)";
+      }
+    }
+  };
+})();
+</script>
+</body>
+</html>

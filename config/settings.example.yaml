@@ -1,0 +1,36 @@
+# RYNIS non-secret default configuration (copy to settings.yaml for local overrides)
+app:
+  name: "RYNIS"
+  environment: "development"
+  portable_data_dir: "./data"
+  theme: "dark"
+  start_minimized_to_tray: false
+
+logging:
+  level: "INFO"
+  max_bytes: 5242880
+  backup_count: 3
+  redact_secrets: true
+
+modules:
+  desktop_ui:
+    enabled: true
+  ai_brain:
+    enabled: false
+    provider: "unconfigured"
+  voice_engine:
+    enabled: false
+  screen_vision:
+    enabled: false
+  computer_control:
+    enabled: false
+  memory:
+    enabled: false
+  wake_word:
+    enabled: false
+  web_research:
+    enabled: false
+  task_automation:
+    enabled: false
+  safety:
+    enabled: true

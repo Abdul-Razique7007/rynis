@@ -1,0 +1,28 @@
+# RYNIS default permission policy (zero-trust baseline)
+# Copy to permissions.yaml to customize. All destructive/external actions
+# require explicit user approval until trusted rules are configured.
+
+default_policy: "ask"
+
+risk_tiers:
+  low:
+    # Read-only local status queries, internal notes lookup
+    action: "allow"
+  medium:
+    # Opening applications, web searches, creating non-destructive drafts
+    action: "ask"
+  high:
+    # File deletion/overwrite, shell commands, sending messages, mouse/keyboard control
+    action: "ask_with_preview"
+  critical:
+    # Credential access, registry/system changes, financial/security operations
+    action: "deny"
+
+kill_switch:
+  enabled: true
+  hotkey: "Ctrl+Shift+Escape"
+  halt_modules:
+    - "computer_control"
+    - "task_automation"
+    - "voice_engine"
+    - "wake_word"

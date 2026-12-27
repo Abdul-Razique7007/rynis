@@ -1,0 +1,39 @@
+# RYNIS core dependencies (Milestone 1: Foundation & Desktop Shell)
+# Install inside a virtual environment: pip install -r requirements.txt
+# Module-specific packages are intentionally omitted until their milestone starts.
+
+PySide6>=6.7,<7.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+python-dotenv>=1.0,<2.0
+PyYAML>=6.0,<7.0
+
+# Voice Engine & Wake Word (Step 3 — installed)
+sounddevice>=0.5,<1.0
+numpy>=2.0,<3.0
+SpeechRecognition>=3.12,<4.0
+edge-tts>=7.0,<8.0
+
+# ---------------------------------------------------------------------------
+# Planned optional dependencies (DO NOT install yet; added per milestone)
+# ---------------------------------------------------------------------------
+# Testing / Dev (Milestone 1+):
+#   pytest, ruff
+#
+# AI Brain (Milestone 2):
+#   httpx, provider SDK (e.g. google-genai / openai / anthropic)
+#
+# Safety & Secrets (Milestone 2+):
+#   keyring (Windows Credential Manager backend)
+#
+# Long-term Memory (Milestone 3):
+#   chromadb or sqlite-vec (evaluated before adopting)
+#
+# Optional offline STT / custom neural Wake Word upgrade:
+#   faster-whisper, openwakeword
+#
+# Screen Vision & Computer Control (Milestone 5):
+#   mss, Pillow, pywinauto / uiautomation, pyautogui (restricted via Safety Gate)
+#
+# Web Research & Task Automation (Milestone 6):
+#   httpx, beautifulsoup4 / trafilatura, apscheduler
