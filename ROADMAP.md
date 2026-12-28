@@ -8,7 +8,7 @@ Development proceeds in small, verifiable vertical slices. Each milestone adds o
 - [x] Inspect empty workspace.
 - [x] Create modular folder structure for `core/` and all 10 domain modules.
 - [x] Add `README.md`, `ROADMAP.md`, `docs/ARCHITECTURE.md`, `requirements.txt`, `pyproject.toml`.
-- [x] Add `.gitignore`, `.env.example`, and example config/permission templates (no secrets).
+- [x] Add `.gitignore` and example config/permission templates.
 - [ ] Review and confirm architecture + Milestone 1 scope.
 
 ---

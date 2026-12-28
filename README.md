@@ -11,7 +11,7 @@
 1. **Modular Micro-Kernel Architecture** — Ten decoupled domain modules communicate through a typed Core Event Bus and service contracts instead of importing each other's internals.
 2. **Thread & Async Safety** — The PySide6 UI thread renders strictly visual updates; AI calls, audio, vision, and automation run on background workers bridged via Qt signals.
 3. **Zero-Trust Safety Gate** — Every side-effecting action (shell commands, file mutations, OS input, outbound requests) passes through **Safety and Permissions** before execution.
-4. **Secret & Privacy Hygiene** — API keys are never committed to source control or logged. Production secret storage targets Windows Credential Manager. Screen Vision and Voice listeners are opt-in with visible state indicators and a kill switch.
+4. **Privacy First** — Production secret storage targets Windows Credential Manager. Screen Vision and Voice listeners are opt-in with visible state indicators and a kill switch.
 5. **Windows 11 Native** — Designed around system tray integration, DPI awareness, global hotkeys, Windows notifications, and Windows UI Automation (`UIA`).
 
 ---
@@ -40,7 +40,6 @@ Phased delivery plan lives in [ROADMAP.md](ROADMAP.md).
 
 ```text
 Rynis/
-├── .env.example                 # Secret variable template (copy to .env locally)
 ├── .gitignore                   # Blocks secrets, venv, caches, local runtime data
 ├── pyproject.toml               # Project metadata, pytest & ruff configuration
 ├── requirements.txt             # Minimal core dependencies (optional extras commented)
@@ -83,7 +82,6 @@ Rynis/
    ```
 4. Copy configuration templates without committing local overrides:
    ```powershell
-   Copy-Item .env.example .env
    Copy-Item config\settings.example.yaml config\settings.yaml
    Copy-Item config\permissions.example.yaml config\permissions.yaml
    ```
@@ -92,6 +90,5 @@ Rynis/
 
 ## Security Policy
 
-- **Never** hardcode API keys or commit `.env`, `config/settings.yaml`, `config/permissions.yaml`, or `data/` files.
 - Use read-only defaults and explicit human approval for high-risk actions.
 - Keep the emergency kill switch (`Ctrl+Shift+Escape`, configurable) wired before enabling any OS control module.
